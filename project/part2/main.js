@@ -1,6 +1,5 @@
-import { add, flatten, length, lookAt, lookFromVectors, lookVectors, mat4, mult, normalize, perspective, scale, sizeof, translate } from "../MV.js";
-import { readOBJFile } from "../OBJParser.js";
-import { generateMipmaps, numMipLevels } from "../mipmap.js";
+import { add, flatten, length, lookAt, lookFromVectors, lookVectors, mat4, mult, normalize, perspective, scale, sizeof } from "../../MV.js";
+import { generateMipmaps, numMipLevels } from "../../mipmap.js";
 
 // Initialise WebGPU and canvas
 const adapter = await navigator.gpu?.requestAdapter();
@@ -17,16 +16,13 @@ const module = device.createShaderModule({ code });
 
 // Make a simple plane with texture coordinates
 const ground = {
-	vertices: new Float32Array([-2, -1, -1, 1, 2, -1, -1, 1, -2, -1, -5, 1, 2, -1, -5, 1]),
+	vertices: new Float32Array([-12, -1, 12, 1, 12, -1, 12, 1, -12, -1, -12, 1, 12, -1, -12, 1]),
 	normals: new Float32Array([0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0]),
-	texcoords: new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]),
+	texcoords: new Float32Array([0, 4, 4, 4, 0, 0, 4, 0]),
 	indices: new Uint32Array([0, 1, 2, 2, 1, 3]),
 };
 
-// Load the 3D model
-const teapot = await readOBJFile("../utah_teapot.obj", 0.25, false, false);
-const teapotModel = translate(0, -1, -3);
-
+// Helper function for creating vertex buffers containing a single vector attribute
 function createVertexBuffer(byteLength, dimensions, shaderLocation) {
 	const buffer = device.createBuffer({
 		size: byteLength,
@@ -46,25 +42,21 @@ function createVertexBuffer(byteLength, dimensions, shaderLocation) {
 }
 
 // Create the vertex buffers and their layout descriptors
-const [positionBuffer, positionBufferLayout] = createVertexBuffer(ground.vertices.byteLength + teapot.vertices.byteLength, 4, 0);
-const [normalBuffer, normalBufferLayout] = createVertexBuffer(ground.normals.byteLength + teapot.normals.byteLength, 4, 1);
-const [texcoordBuffer, texcoordBufferLayout] = createVertexBuffer(ground.texcoords.byteLength + teapot.texcoords.byteLength, 2, 2);
+const [positionBuffer, positionBufferLayout] = createVertexBuffer(ground.vertices.byteLength, 4, 0);
+const [normalBuffer, normalBufferLayout] = createVertexBuffer(ground.normals.byteLength, 4, 1);
+const [texcoordBuffer, texcoordBufferLayout] = createVertexBuffer(ground.texcoords.byteLength, 2, 2);
 
 // Create the index buffer
 const indexBuffer = device.createBuffer({
-	size: ground.indices.byteLength + teapot.indices.byteLength,
+	size: ground.indices.byteLength,
 	usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
 });
 
 // Write to all the buffers
 device.queue.writeBuffer(positionBuffer, 0, ground.vertices);
-device.queue.writeBuffer(positionBuffer, ground.vertices.byteLength, teapot.vertices);
 device.queue.writeBuffer(normalBuffer, 0, ground.normals);
-device.queue.writeBuffer(normalBuffer, ground.normals.byteLength, teapot.normals);
 device.queue.writeBuffer(texcoordBuffer, 0, ground.texcoords);
-device.queue.writeBuffer(texcoordBuffer, ground.texcoords.byteLength, teapot.texcoords);
 device.queue.writeBuffer(indexBuffer, 0, ground.indices);
-device.queue.writeBuffer(indexBuffer, ground.indices.byteLength, teapot.indices);
 
 // Read the ground texture and write it to the GPU
 async function loadTexture(path, mipmap) {
@@ -80,11 +72,11 @@ async function loadTexture(path, mipmap) {
 	return texture;
 }
 async function loadMaterial(name, mipmap) {
-	const path = "../textures/" + name;
+	const path = "../../textures/" + name;
 	const [diffuse, normal, arm] = await Promise.all(["diff", "nor", "arm"].map(_ => loadTexture(`${path}_${_}.png`, mipmap)));
 	return { diffuse, normal, arm };
 }
-const groundTexture = await loadTexture("../textures/xamp23.png", false);
+const groundTexture = await loadTexture("../../textures/xamp23.png", false);
 const concreteMaterial = await loadMaterial("concrete_pavement_02", true);
 
 // Create a sampler for the textures
@@ -116,8 +108,8 @@ const shadowPipeline = device.createRenderPipeline({
 });
 
 // Create the projection matrices
-const projection = perspective(90, canvas.width / canvas.height, 0.1, 10);
-const lightProjection = perspective(90, 1, 0.1, 10);
+const projection = perspective(90, canvas.width / canvas.height, 0.1, 32);
+const lightProjection = perspective(90, 1, 0.1, 32);
 // Convert the OpenGL-style projection matrix from MV.js to WebGPU-style
 // This is equivalent to using the Mst as mentioned in the slides
 for (let i = 0; i < 4; i++) projection[2][i] = (projection[2][i] + projection[3][i]) * 0.5;
@@ -138,13 +130,6 @@ const groundUniformBuffer = device.createBuffer({
 });
 // The model matrix is just the identity matrix in this case
 device.queue.writeBuffer(groundUniformBuffer, 0, flatten(mat4()));
-
-// Create the uniform buffer for the teapot
-const teapotUniformBuffer = device.createBuffer({
-	size: sizeof["mat4"],
-	usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-});
-device.queue.writeBuffer(teapotUniformBuffer, 0, flatten(teapotModel));
 
 // Create the depth texture
 const depthTexture = device.createTexture({
@@ -170,8 +155,8 @@ function createBindGroups(modelUniformBuffer, material) {
 	const mainBindGroup = device.createBindGroup({
 		layout: mainPipeline.getBindGroupLayout(0),
 		entries: [
-			{ binding: 0, resource: uniformBuffer },
-			{ binding: 1, resource: modelUniformBuffer },
+			{ binding: 0, resource: { buffer: uniformBuffer } },
+			{ binding: 1, resource: { buffer: modelUniformBuffer } },
 			{ binding: 2, resource: sampler },
 			{ binding: 3, resource: (material.diffuse ?? whiteTexture).createView() },
 			{ binding: 4, resource: (material.normal ?? flatTexture).createView() },
@@ -184,8 +169,8 @@ function createBindGroups(modelUniformBuffer, material) {
 	const shadowBindGroup = device.createBindGroup({
 		layout: shadowPipeline.getBindGroupLayout(0),
 		entries: [
-			{ binding: 0, resource: uniformBuffer },
-			{ binding: 1, resource: modelUniformBuffer },
+			{ binding: 0, resource: { buffer: uniformBuffer } },
+			{ binding: 1, resource: { buffer: modelUniformBuffer } },
 		],
 	});
 
@@ -194,7 +179,34 @@ function createBindGroups(modelUniformBuffer, material) {
 
 // Define the bind groups
 const [groundBindGroup, groundShadowBindGroup] = createBindGroups(groundUniformBuffer, concreteMaterial);
-const [teapotBindGroup, teapotShadowBindGroup] = createBindGroups(teapotUniformBuffer, {});
+
+// Create the worker used for mesh generation
+const meshWorker = new Worker("./worker.js", { type: "module" });
+let terrain;
+meshWorker.addEventListener("message", e => {
+	const { vertices, normals, origin: [x, y, z] } = e.data;
+	// For now, this uses a dummy texcoord buffer, until terrain gets its own shader in later parts
+	terrain?.positionBuffer.destroy();
+	terrain?.normalBuffer.destroy();
+	terrain?.texcoordBuffer.destroy();
+	terrain?.uniformBuffer.destroy();
+	const [positionBuffer, positionBufferLayout] = createVertexBuffer(vertices.byteLength, 4, 0);
+	const [normalBuffer, normalBufferLayout] = createVertexBuffer(normals.byteLength, 4, 1);
+	const [texcoordBuffer, texcoordBufferLayout] = createVertexBuffer(vertices.byteLength / 2, 2, 2);
+	const uniformBuffer = device.createBuffer({ size: sizeof["mat4"], usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+	device.queue.writeBuffer(positionBuffer, 0, vertices);
+	device.queue.writeBuffer(normalBuffer, 0, normals);
+	device.queue.writeBuffer(uniformBuffer, 0, new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]));
+	const [bindGroup, shadowBindGroup] = createBindGroups(uniformBuffer, {});
+	terrain = {
+		vertices, normals,
+		positionBuffer, normalBuffer, texcoordBuffer, uniformBuffer,
+		positionBufferLayout, normalBufferLayout, texcoordBufferLayout,
+		bindGroup, shadowBindGroup,
+	};
+	console.log(`Generated new terrain chunk at (${x}, ${y}, ${z}) with ${vertices.length} vertices`);
+});
+meshWorker.postMessage([-4, -4, -4, 8, 0.25]);
 
 function render() {
 	const encoder = device.createCommandEncoder();
@@ -216,8 +228,12 @@ function render() {
 
 	shadowPass.setBindGroup(0, groundShadowBindGroup);
 	shadowPass.drawIndexed(6);
-	shadowPass.setBindGroup(0, teapotShadowBindGroup);
-	shadowPass.drawIndexed(teapot.indices.length, 1, ground.indices.length, ground.vertices.length / 4);
+
+	if (terrain) {
+		shadowPass.setVertexBuffer(0, terrain.positionBuffer);
+		shadowPass.setBindGroup(0, terrain.shadowBindGroup);
+		shadowPass.draw(terrain.vertices.length / 4);
+	}
 
 	shadowPass.end();
 
@@ -246,8 +262,13 @@ function render() {
 	pass.setBindGroup(0, groundBindGroup);
 	pass.drawIndexed(6);
 
-	pass.setBindGroup(0, teapotBindGroup);
-	pass.drawIndexed(teapot.indices.length, 1, ground.indices.length, ground.vertices.length / 4);
+	if (terrain) {
+		pass.setVertexBuffer(0, terrain.positionBuffer);
+		pass.setVertexBuffer(1, terrain.normalBuffer);
+		pass.setVertexBuffer(2, terrain.texcoordBuffer);
+		pass.setBindGroup(0, terrain.bindGroup);
+		pass.draw(terrain.vertices.length / 4);
+	}
 
 	pass.end();
 
@@ -274,8 +295,10 @@ canvas.addEventListener("click", e => {
 	if (e.button !== 0) return;
 	if (document.pointerLockElement === canvas) {
 		document.exitPointerLock();
+		navigator.keyboard?.unlock();
 	} else {
 		canvas.requestPointerLock();
+		navigator.keyboard?.lock(Object.keys(keys));
 	}
 });
 document.addEventListener("keydown", e => { if (keys[e.code]) { keyStates[keys[e.code]] = true; e.preventDefault(); } });
@@ -297,7 +320,7 @@ function update(dt) {
 	//const lightPos = add(cameraPos, scale(1, forward));
 	//const lightView = lookFromVectors(lightPos, forward, right, up);
 	const lightPos = [0, 1, 0];
-	const lightView = lookAt(lightPos, [0, 0, -2], [0, 1, 0]);
+	const lightView = lookAt(lightPos, [0, 0, 0], [0, 0, -1]);
 	const lightViewProj = flatten(mult(lightProjection, lightView));
 	// Update everything on the GPU
 	device.queue.writeBuffer(uniformBuffer, 0, lightViewProj);
