@@ -48,7 +48,6 @@ const edgeCorners = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7,
 function buildMesh(ox, oy, oz, size, scale) {
 	const _vertices = [];
 	const _normals = [];
-	size /= scale;
 	for (let y0 = 0; y0 < size; y0 += scale) {
 		for (let z0 = 0; z0 < size; z0 += scale) {
 			for (let x0 = 0; x0 < size; x0 += scale) {

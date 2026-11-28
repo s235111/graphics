@@ -19,8 +19,8 @@ struct ModelUniforms {
 @group(0) @binding(6) var shadowSampler: sampler_comparison;
 @group(0) @binding(7) var shadowTexture: texture_depth_2d;
 
-const Le = vec3f(1.00);
-const La = vec3f(0.50);
+const Le = vec3f(0.75);
+const La = vec3f(0.25);
 const ks = vec3f(0.25);
 
 fn sample_shadow(world_pos: vec4f) -> f32 {

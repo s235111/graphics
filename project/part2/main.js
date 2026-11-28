@@ -16,7 +16,7 @@ const module = device.createShaderModule({ code });
 
 // Make a simple plane with texture coordinates
 const ground = {
-	vertices: new Float32Array([-12, -1, 12, 1, 12, -1, 12, 1, -12, -1, -12, 1, 12, -1, -12, 1]),
+	vertices: new Float32Array([-12, -4, 12, 1, 12, -4, 12, 1, -12, -4, -12, 1, 12, -4, -12, 1]),
 	normals: new Float32Array([0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0]),
 	texcoords: new Float32Array([0, 4, 4, 4, 0, 0, 4, 0]),
 	indices: new Uint32Array([0, 1, 2, 2, 1, 3]),
@@ -185,14 +185,11 @@ const meshWorker = new Worker("./worker.js", { type: "module" });
 let terrain;
 meshWorker.addEventListener("message", e => {
 	const { vertices, normals, origin: [x, y, z] } = e.data;
-	// For now, this uses a dummy texcoord buffer, until terrain gets its own shader in later parts
 	terrain?.positionBuffer.destroy();
 	terrain?.normalBuffer.destroy();
-	terrain?.texcoordBuffer.destroy();
 	terrain?.uniformBuffer.destroy();
 	const [positionBuffer, positionBufferLayout] = createVertexBuffer(vertices.byteLength, 4, 0);
 	const [normalBuffer, normalBufferLayout] = createVertexBuffer(normals.byteLength, 4, 1);
-	const [texcoordBuffer, texcoordBufferLayout] = createVertexBuffer(vertices.byteLength / 2, 2, 2);
 	const uniformBuffer = device.createBuffer({ size: sizeof["mat4"], usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 	device.queue.writeBuffer(positionBuffer, 0, vertices);
 	device.queue.writeBuffer(normalBuffer, 0, normals);
@@ -200,8 +197,8 @@ meshWorker.addEventListener("message", e => {
 	const [bindGroup, shadowBindGroup] = createBindGroups(uniformBuffer, {});
 	terrain = {
 		vertices, normals,
-		positionBuffer, normalBuffer, texcoordBuffer, uniformBuffer,
-		positionBufferLayout, normalBufferLayout, texcoordBufferLayout,
+		positionBuffer, normalBuffer, uniformBuffer,
+		positionBufferLayout, normalBufferLayout,
 		bindGroup, shadowBindGroup,
 	};
 	console.log(`Generated new terrain chunk at (${x}, ${y}, ${z}) with ${vertices.length} vertices`);
@@ -265,7 +262,9 @@ function render() {
 	if (terrain) {
 		pass.setVertexBuffer(0, terrain.positionBuffer);
 		pass.setVertexBuffer(1, terrain.normalBuffer);
-		pass.setVertexBuffer(2, terrain.texcoordBuffer);
+		// For now, just attach the normal buffer as texcoords, until terrain gets its own shader in later parts
+		// This creates non-sensical values, but since it's a 1x1 white texture, it doesn't matter
+		pass.setVertexBuffer(2, terrain.normalBuffer);
 		pass.setBindGroup(0, terrain.bindGroup);
 		pass.draw(terrain.vertices.length / 4);
 	}
@@ -279,7 +278,7 @@ function render() {
 // Camera controls
 let yaw = 0;
 let pitch = 0;
-let cameraPos = [0, 0, 0];
+let cameraPos = [0, 0, 6];
 const keys = { KeyW: "forward", KeyA: "left", KeyS: "back", KeyD: "right", Space: "up", ShiftLeft: "down" };
 const keyStates = Object.fromEntries(Object.values(keys).map(key => [key, false]));
 const sensitivitySlider = document.getElementById("sensitivity");
@@ -304,6 +303,12 @@ canvas.addEventListener("click", e => {
 document.addEventListener("keydown", e => { if (keys[e.code]) { keyStates[keys[e.code]] = true; e.preventDefault(); } });
 document.addEventListener("keyup", e => { if (keys[e.code]) { keyStates[keys[e.code]] = false; e.preventDefault(); } });
 
+
+let rotation = 0;
+const r = 6;
+const ly = 2;
+const TAU = 2 * Math.PI;
+const rpmSlider = document.getElementById("light");
 function update(dt) {
 	// Vector calculations for camera orientation and movement
 	// Not having operator overloading in Javascript sucks...
@@ -319,14 +324,16 @@ function update(dt) {
 	// Update the point light position and calculate the light view-projection matrix
 	//const lightPos = add(cameraPos, scale(1, forward));
 	//const lightView = lookFromVectors(lightPos, forward, right, up);
-	const lightPos = [0, 1, 0];
-	const lightView = lookAt(lightPos, [0, 0, 0], [0, 0, -1]);
+	rotation += rpmSlider.valueAsNumber / 60 * dt;
+	const lx = Math.sin(rotation * TAU) * r;
+	const lz = Math.cos(rotation * TAU) * r;
+	const lightView = lookAt([lx, ly, lz], [0, 0, 0], [0, 1, 0]);
 	const lightViewProj = flatten(mult(lightProjection, lightView));
 	// Update everything on the GPU
 	device.queue.writeBuffer(uniformBuffer, 0, lightViewProj);
 	device.queue.writeBuffer(uniformBuffer, sizeof["mat4"], flatten(view));
 	device.queue.writeBuffer(uniformBuffer, 3 * sizeof["mat4"], flatten([...cameraPos, 1]));
-	device.queue.writeBuffer(uniformBuffer, 3 * sizeof["mat4"] + sizeof["vec4"], new Float32Array([...lightPos, 1]));
+	device.queue.writeBuffer(uniformBuffer, 3 * sizeof["mat4"] + sizeof["vec4"], new Float32Array([lx, ly, lz, 1]));
 }
 
 let lastTime = 0;
