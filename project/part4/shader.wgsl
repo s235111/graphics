@@ -116,17 +116,23 @@ fn terrain_vs(@location(0) pos: vec4f, @location(1) normal: vec4f) -> TerrainVSO
 	return out;
 }
 
-fn triplanarSample(texture: texture_2d<f32>, samp: sampler, world_pos: vec4f, world_normal: vec3f) -> vec4f {
+fn triplanarBlendFactors(world_normal: vec3f) -> vec3f {
+	var factors = world_normal;
+	factors *= factors;
+	factors *= factors;
+	factors *= factors;
+	factors /= factors.x + factors.y + factors.z;
+	return factors;
+}
+
+fn triplanarSample(texture: texture_2d<f32>, samp: sampler, world_pos: vec4f, world_normal: vec3f, blend_factors: vec3f) -> vec4f {
 	let side = sign(world_normal);
 	let axes = mat3x4f(
 		textureSample(texture, samp, world_pos.zy * vec2f(-side.x, -1)),
 		textureSample(texture, samp, world_pos.xz * vec2f(1, side.y)),
 		textureSample(texture, samp, world_pos.xy * vec2f(side.z, -1)),
 	);
-	// L1 normalise the normal and force it to be non-negative
-	let abs_normal = abs(world_normal);
-	let factors = abs_normal / (abs_normal.x + abs_normal.y + abs_normal.z);
-	return axes * factors;
+	return axes * blend_factors;
 }
 
 fn textureSampleNormal(texture: texture_2d<f32>, samp: sampler, world_pos: vec3f, world_normal: vec3f, orientation: mat3x3f) -> vec3f {
@@ -139,14 +145,14 @@ fn textureSampleNormal(texture: texture_2d<f32>, samp: sampler, world_pos: vec3f
 	return transpose(orientation) * local_direction * surface_normal;
 }
 
-fn triplanarSampleNormal(texture: texture_2d<f32>, samp: sampler, world_pos: vec4f, world_normal: vec3f) -> vec4f {
+fn triplanarSampleNormal(texture: texture_2d<f32>, samp: sampler, world_pos: vec4f, world_normal: vec3f, blend_factors: vec3f) -> vec4f {
 	let side = sign(world_normal);
 	let axes = mat3x3f(
 		textureSampleNormal(texture, samp, world_pos.xyz, world_normal, mat3x3f(0, 0, side.x, 0, 1, 0, -side.x, 0, 0)),
 		textureSampleNormal(texture, samp, world_pos.xyz, world_normal, mat3x3f(1, 0, 0, 0, 0, side.y, 0, -side.y, 0)),
 		textureSampleNormal(texture, samp, world_pos.xyz, world_normal, mat3x3f(side.z, 0, 0, 0, 1, 0, 0, 0, side.z)),
 	);
-	return vec4f(normalize(axes * abs(world_normal)), 0.0);
+	return vec4f(normalize(axes * blend_factors), 0.0);
 }
 
 @fragment
@@ -164,12 +170,14 @@ fn terrain_fs(@location(0) world_pos: vec4f, @location(1) world_normal: vec4f) -
 	let ωh = normalize(ωi - ωo);
 
 	// Sample the textures using triplanar mapping and calculate their corresponding values
-	let kd = triplanarSample(diffuseTexture, samp, world_pos, flat_normal.xyz).rgb;
+	let blend_factors = triplanarBlendFactors(flat_normal.xyz);
+	let sample_pos = world_pos * 0.5;
+	let kd = triplanarSample(diffuseTexture, samp, sample_pos, flat_normal.xyz, blend_factors).rgb;
 	let ka = kd;
-	let normal = triplanarSampleNormal(normalTexture, samp, world_pos, flat_normal.xyz);
-	let arm = triplanarSample(armTexture, samp, world_pos, flat_normal.xyz).rgb;
+	let normal = triplanarSampleNormal(normalTexture, samp, sample_pos, flat_normal.xyz, blend_factors);
+	let arm = triplanarSample(armTexture, samp, sample_pos, flat_normal.xyz, blend_factors).rgb;
 	visibility *= arm.r;
-	let s = exp2(3 - arm.g);
+	let s = exp2(4 - 2 * arm.g);
 
 	// Calculate the lighting values
 	let Li = visibility * Le;
