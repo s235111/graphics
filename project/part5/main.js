@@ -195,20 +195,23 @@ const [groundBindGroup, groundShadowBindGroup] = createBindGroups(groundUniformB
 const meshWorker = new Worker("./worker.js", { type: "module" });
 let terrain;
 meshWorker.addEventListener("message", e => {
-	const { vertices, normals, origin: [x, y, z] } = e.data;
+	const { vertices, normals, indices, origin: [x, y, z] } = e.data;
 	terrain?.positionBuffer.destroy();
 	terrain?.normalBuffer.destroy();
+	terrain?.indexBuffer.destroy();
 	terrain?.uniformBuffer.destroy();
 	const [positionBuffer, positionBufferLayout] = createVertexBuffer(vertices.byteLength, 4, 0);
 	const [normalBuffer, normalBufferLayout] = createVertexBuffer(normals.byteLength, 4, 1);
+	const indexBuffer = device.createBuffer({ size: indices.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
 	const uniformBuffer = device.createBuffer({ size: sizeof["mat4"], usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 	device.queue.writeBuffer(positionBuffer, 0, vertices);
 	device.queue.writeBuffer(normalBuffer, 0, normals);
+	device.queue.writeBuffer(indexBuffer, 0, indices);
 	device.queue.writeBuffer(uniformBuffer, 0, new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]));
 	const [bindGroup, shadowBindGroup] = createBindGroups(uniformBuffer, rockMaterial, terrainPipeline);
 	terrain = {
-		vertices, normals,
-		positionBuffer, normalBuffer, uniformBuffer,
+		vertices, normals, indices,
+		positionBuffer, normalBuffer, indexBuffer, uniformBuffer,
 		positionBufferLayout, normalBufferLayout,
 		bindGroup, shadowBindGroup,
 	};
@@ -239,8 +242,9 @@ function render() {
 
 	if (terrain) {
 		shadowPass.setVertexBuffer(0, terrain.positionBuffer);
+		shadowPass.setIndexBuffer(terrain.indexBuffer, "uint32");
 		shadowPass.setBindGroup(0, terrain.shadowBindGroup);
-		shadowPass.draw(terrain.vertices.length / 4);
+		shadowPass.drawIndexed(terrain.indices.length);
 	}
 
 	shadowPass.end();
@@ -274,8 +278,9 @@ function render() {
 		pass.setPipeline(terrainPipeline);
 		pass.setVertexBuffer(0, terrain.positionBuffer);
 		pass.setVertexBuffer(1, terrain.normalBuffer);
+		pass.setIndexBuffer(terrain.indexBuffer, "uint32");
 		pass.setBindGroup(0, terrain.bindGroup);
-		pass.draw(terrain.vertices.length / 4);
+		pass.drawIndexed(terrain.indices.length);
 	}
 
 	pass.end();

@@ -46,26 +46,43 @@ b298b,23b1905a6,08228b5a6,b23a65,832825265985,059065026,652251830,125526,8399316
 const edgeCorners = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
 
 function buildMesh(ox, oy, oz, size, scale) {
+	const _edges = new Map();
 	const _vertices = [];
 	const _normals = [];
-	for (let y0 = 0; y0 < size; y0 += scale) {
-		for (let z0 = 0; z0 < size; z0 += scale) {
-			for (let x0 = 0; x0 < size; x0 += scale) {
+	const _indices = [];
+	const stride = size / scale;
+	const stride1 = stride + 1;
+	for (let y = 0; y < stride; y++) {
+		for (let z = 0; z < stride; z++) {
+			for (let x = 0; x < stride; x++) {
+				const x0 = x * scale, y0 = y * scale, z0 = z * scale;
 				const x1 = x0 + scale, y1 = y0 + scale, z1 = z0 + scale;
 				const cubeCorners = [[x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]];
 				const samples = cubeCorners.map(([x, y, z]) => sample(x + ox, y + oy, z + oz));
 				const configuration = samples.reduce((c, s, i) => c | ((s < 0) << i), 0);
 				for (const edge of cubeConfigurations[configuration]) {
+					const axis = edge < 8 ? edge & 1 : 2;
+					const axisEdge = edge < 8 ? edge >> 1 : edge - 8;
+					let [perp1, perp2, along] = [[z, y, x], [x, y, z], [x, z, y]][axis];
+					perp1 += ((axisEdge + 1) >> (edge >= 8)) & 1;
+					perp2 += ((axisEdge >> 1) + (edge >= 8)) & 1;
+					const edgeIndex = perp1 + stride1 * (perp2 + stride1 * (along + stride * axis));
+					if (_edges.has(edgeIndex)) {
+						_indices.push(_edges.get(edgeIndex));
+						continue;
+					}
+					_edges.set(edgeIndex, _vertices.length / 4);
+					_indices.push(_vertices.length / 4);
 					const [a, b] = edgeCorners[edge];
 					const [ax, ay, az] = cubeCorners[a];
 					const [bx, by, bz] = cubeCorners[b];
 					const sa = samples[a];
 					const sb = samples[b];
 					const t = sa / (sa - sb);
-					const x = ax + t * (bx - ax);
-					const y = ay + t * (by - ay);
-					const z = az + t * (bz - az);
-					_vertices.push(x, y, z, 1);
+					const vx = ax + t * (bx - ax);
+					const vy = ay + t * (by - ay);
+					const vz = az + t * (bz - az);
+					_vertices.push(vx, vy, vz, 1);
 				}
 			}
 		}
@@ -83,5 +100,6 @@ function buildMesh(ox, oy, oz, size, scale) {
 	}
 	const vertices = new Float32Array(_vertices);
 	const normals = new Float32Array(_normals);
-	return { vertices, normals, origin: [ox, oy, oz] };
+	const indices = new Uint32Array(_indices);
+	return { vertices, normals, indices, origin: [ox, oy, oz] };
 }
