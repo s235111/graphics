@@ -280,6 +280,11 @@ function render() {
 	device.queue.submit([encoder.finish()]);
 }
 
+// Mesh resolution slider
+document.getElementById("meshres").addEventListener("input", e => {
+	meshWorker.postMessage([-4, -4, -4, 8, Math.pow(2, -e.target.valueAsNumber)]);
+});
+
 // Camera controls
 let yaw = 0;
 let pitch = 0;
