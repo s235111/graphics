@@ -13,10 +13,10 @@ struct Uniforms {
 }
 @group(0) @binding(0) var<uniform> u: Uniforms;
 
-const le = normalize(vec4f(-1, -0.5, -1, 0));
+const le = normalize(vec4f(-1, -1, -1, 0));
 const base_Le = vec3f(1, 1, 1);
 const base_La = vec3f(1, 1, 1);
-const base_kd = vec3f(1, 0, 0);
+const base_kd = vec3f(1, 0.5, 1);
 const base_ks = vec3f(1, 1, 1);
 
 struct VSOut {

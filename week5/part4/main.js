@@ -15,7 +15,7 @@ const code = await fetch(wgslPath).then(_ => _.text());
 const module = device.createShaderModule({ code });
 
 // Load the 3D model
-const model = await readOBJFile("../../utah_teapot.obj", 1, false, false);
+const model = await readOBJFile("../../donut.obj", 1, false, false);
 
 // Create the position buffer and describe its layout
 const positionBuffer = device.createBuffer({
@@ -71,7 +71,7 @@ const pipeline = device.createRenderPipeline({
 const Mst = mat4();
 Mst[2][2] = 0.5, Mst[2][3] = 0.5;
 const projection = perspective(45, canvas.width / canvas.height, 0.1, 12);
-const view = lookAt([1, 3, 6], [0.25, 1.25, 0], [0, 1, 0]);
+const view = lookAt([1, 3, 6], [0, -0.5, 0], [0, 1, 0]);
 
 // Create the uniform buffer
 const uniformBuffer = device.createBuffer({
