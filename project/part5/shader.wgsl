@@ -120,7 +120,6 @@ fn triplanarBlendFactors(world_normal: vec3f) -> vec3f {
 	var factors = world_normal;
 	factors *= factors;
 	factors *= factors;
-	factors *= factors;
 	factors /= factors.x + factors.y + factors.z;
 	return factors;
 }

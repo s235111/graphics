@@ -16,9 +16,9 @@ const module = device.createShaderModule({ code });
 
 // Make a simple plane with texture coordinates
 const ground = {
-	vertices: new Float32Array([-12, -4, 12, 1, 12, -4, 12, 1, -12, -4, -12, 1, 12, -4, -12, 1]),
+	vertices: new Float32Array([-9, -4, 9, 1, 9, -4, 9, 1, -9, -4, -9, 1, 9, -4, -9, 1]),
 	normals: new Float32Array([0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0]),
-	texcoords: new Float32Array([0, 4, 4, 4, 0, 0, 4, 0]),
+	texcoords: new Float32Array([0, 3, 3, 3, 0, 0, 3, 0]),
 	indices: new Uint32Array([0, 1, 2, 2, 1, 3]),
 };
 
@@ -78,7 +78,7 @@ async function loadMaterial(name, mipmap) {
 }
 const groundTexture = await loadTexture("../../textures/xamp23.png", false);
 const concreteMaterial = await loadMaterial("concrete_pavement_02", true);
-const rockMaterial = await loadMaterial("rock_face", true);
+const rockMaterial = await loadMaterial("rock_pitted_mossy", true);
 const grassyRockMaterial = await loadMaterial("rocky_terrain_03", true);
 
 // Create a sampler for the textures
