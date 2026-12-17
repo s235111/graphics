@@ -52,6 +52,7 @@ function buildMesh(ox, oy, oz, size, scale) {
 	const _indices = [];
 	const stride = size / scale;
 	const stride1 = stride + 1;
+	const d = scale * 0.5;
 	for (let y = 0; y < stride; y++) {
 		for (let z = 0; z < stride; z++) {
 			for (let x = 0; x < stride; x++) {
@@ -83,20 +84,16 @@ function buildMesh(ox, oy, oz, size, scale) {
 					const vy = ay + t * (by - ay);
 					const vz = az + t * (bz - az);
 					_vertices.push(vx, vy, vz, 1);
+					const wx = vx + ox, wy = vy + oy, wz = vz + oz;
+					let nx = sample(wx + d, wy, wz) - sample(wx - d, wy, wz);
+					let ny = sample(wx, wy + d, wz) - sample(wx, wy - d, wz);
+					let nz = sample(wx, wy, wz + d) - sample(wx, wy, wz - d);
+					const length = Math.sqrt(nx * nx + ny * ny + nz * nz);
+					nx /= length, ny /= length, nz /= length;
+					_normals.push(nx, ny, nz, 0);
 				}
 			}
 		}
-	}
-	for (let i = 0; i < _vertices.length;) {
-		let [ax, ay, az, , bx, by, bz, , cx, cy, cz] = _vertices.slice(i, i += 12);
-		ax -= cx, ay -= cy, az -= cz;
-		bx -= cx, by -= cy, bz -= cz;
-		let nx = ay * bz - az * by;
-		let ny = az * bx - ax * bz;
-		let nz = ax * by - ay * bx;
-		const length = Math.sqrt(nx * nx + ny * ny + nz * nz);
-		nx /= length, ny /= length, nz /= length;
-		_normals.push(nx, ny, nz, 0, nx, ny, nz, 0, nx, ny, nz, 0);
 	}
 	const vertices = new Float32Array(_vertices);
 	const normals = new Float32Array(_normals);
