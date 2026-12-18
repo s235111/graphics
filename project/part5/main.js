@@ -76,10 +76,11 @@ async function loadMaterial(name, mipmap) {
 	const [diffuse, normal, arm] = await Promise.all(["diff", "nor", "arm"].map(_ => loadTexture(`${path}_${_}.png`, mipmap)));
 	return { diffuse, normal, arm };
 }
-const groundTexture = await loadTexture("../../textures/xamp23.png", false);
-const concreteMaterial = await loadMaterial("concrete_pavement_02", true);
-const rockMaterial = await loadMaterial("rock_pitted_mossy", true);
-const grassyRockMaterial = await loadMaterial("rocky_terrain_03", true);
+// Load all the textures without doing it one at a time
+const [concreteMaterial, rockMaterial] = await Promise.all([
+	loadMaterial("concrete_pavement_02", true),
+	loadMaterial("rock_pitted_mossy", true)
+]);
 
 // Create a sampler for the textures
 const sampler = device.createSampler({

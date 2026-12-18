@@ -76,7 +76,6 @@ async function loadMaterial(name, mipmap) {
 	const [diffuse, normal, arm] = await Promise.all(["diff", "nor", "arm"].map(_ => loadTexture(`${path}_${_}.png`, mipmap)));
 	return { diffuse, normal, arm };
 }
-const groundTexture = await loadTexture("../../textures/xamp23.png", false);
 const concreteMaterial = await loadMaterial("concrete_pavement_02", true);
 
 // Create a sampler for the textures
